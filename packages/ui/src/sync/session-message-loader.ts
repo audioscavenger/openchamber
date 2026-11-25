@@ -10,6 +10,7 @@ import {
   inboxCandidateIDs,
   isPendingInboxMessage,
   isUndelivered,
+  mergePendingInboxRecords,
   retireDeliveredShadows,
   withoutEchoedOptimisticRecords,
   withoutHistoryOutsideWindow,
@@ -837,9 +838,14 @@ export class SessionMessageLoader {
     seedInbox = true,
   ): Promise<void> {
     const epoch = this.historyEpoch
-    const storeMessageCount = store.getState().message[target.sessionID]?.length ?? 0
+    const held = store.getState().message[target.sessionID] ?? []
+    const storeMessageCount = held.length
     const coldNavigation = (storeMessageCount === 0 || entry.evicted) && !this.historyReaders.get(this.keyFor(target))
     const firstLimit = Math.max(entry.snapshot.limit, storeMessageCount, getInitialPageSize())
+    retireDeliveredShadows(held, entry.optimistic)
+    const candidates = inboxCandidateIDs(held, entry.optimistic)
+    const settled = candidates.length > 0 ? await this.readSettledIDs(target, candidates) : []
+    if (candidates.length > 0 && !isCurrent()) return
     const firstPage = await this.fetchPage(target, firstLimit, undefined, "initial-page", performance)
     if (!isCurrent()) return
     const acceptedPage = await this.extendWindow(target, firstPage, coldNavigation
@@ -847,7 +853,8 @@ export class SessionMessageLoader {
       : { isSatisfied: (window) => hasUserMessage(window.session), targetTurns: 1 }, isCurrent, performance)
     if (!acceptedPage) return
 
-    const committed = this.commitPage(target, entry, store, acceptedPage, "initial", isCurrent)
+    dropShadowsOutsidePage(entry.optimistic, settled, acceptedPage)
+    const committed = this.commitPage(target, entry, store, acceptedPage, "initial", isCurrent, new Map(), settled)
     if (!committed || !isCurrent()) return
     entry.evicted = false
     entry.verifiedEpoch = Math.max(entry.verifiedEpoch, epoch)
@@ -918,23 +925,8 @@ export class SessionMessageLoader {
     entry.inboxSeeded = true
     if (items.length === 0) return
     try {
-      const current = store.getState()
-      const messages = [...(current.message[target.sessionID] ?? [])]
-      const held = new Set(messages.map((message) => message.id))
-      const parts = { ...current.part }
-      let changed = false
-      for (const { info, parts: itemParts } of items) {
-        if (held.has(info.id)) continue
-        messages.push(info)
-        if (itemParts) parts[info.id] = itemParts
-        held.add(info.id)
-        changed = true
-      }
-      if (!changed) return
-      store.setState({
-        message: { ...current.message, [target.sessionID]: messages },
-        part: parts,
-      })
+      const patch = mergePendingInboxRecords(store.getState(), target.sessionID, items, entry.optimistic)
+      if (patch) store.setState(patch)
     } catch {
       // A malformed item must not turn an already loaded transcript into an
       // error; the read succeeded, so this open does not retry it.

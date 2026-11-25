@@ -1833,4 +1833,119 @@ describe("SessionMessageLoader before OpenCode is ready", () => {
     loader.dispose()
     childStores.disposeAll()
   })
+
+  test("upgrades an un-echoed non-pending optimistic message to pending when the inbox still holds it, without re-marking a delivered one", async () => {
+    const record = createRecord("session-inbox-upgrade", "msg_history", 1)
+    const pending: InboxFixture = {
+      id: "msg_upgrade",
+      sessionID: "session-inbox-upgrade",
+      time: { created: 5 },
+      type: "user",
+      payload: { text: "raced", files: [], agents: [] },
+      delivery: "steer",
+    }
+    const { childStores, loader } = createLoader(async () => response([record]), async () => [pending])
+    const target = { directory: "/inbox-upgrade", sessionID: "session-inbox-upgrade" }
+
+    loader.optimisticAdd({
+      ...target,
+      message: { id: pending.id, sessionID: target.sessionID, role: "user", time: { created: 5 } } satisfies UserMessage,
+      parts: [],
+    })
+    await loader.ensure(target, { reason: "navigation" })
+
+    const upgraded = childStores.getChild(target.directory)?.getState().message[target.sessionID]?.find((m) => m.id === pending.id)
+    expect(upgraded).toMatchObject({ id: pending.id, role: "user", pending: true })
+
+    // If a live delivery event clears pending before a stale inbox read completes, seeding does not re-mark it pending.
+    const store = childStores.getChild(target.directory)!
+    const delivered: UserMessage = { id: pending.id, sessionID: target.sessionID, role: "user", time: { created: 10 } }
+    store.setState({
+      message: {
+        ...store.getState().message,
+        [target.sessionID]: [record.info, delivered],
+      },
+    })
+    loader.markHistoryStale()
+    await loader.refreshTail(target, 30)
+
+    const afterRefresh = store.getState().message[target.sessionID]?.find((m) => m.id === pending.id)
+    expect(afterRefresh).toEqual(delivered)
+    loader.dispose()
+    childStores.disposeAll()
+  })
+
+  test("drops a pending user message whose cancel was missed on reconnect while keeping an in-flight un-admitted steered send", async () => {
+    const history = createRecord("session-cancel-reconnect", "msg_history", 1)
+    const cancelledPending: UserMessage = {
+      id: "msg_cancelled",
+      sessionID: "session-cancel-reconnect",
+      role: "user",
+      time: { created: 2 },
+      pending: true,
+    }
+    const inflightSteer: UserMessage = {
+      id: "msg_inflight",
+      sessionID: "session-cancel-reconnect",
+      role: "user",
+      time: { created: 3 },
+      pending: true,
+    }
+    let inbox: InboxFixture[] = []
+    let failInbox = false
+    const { childStores, loader } = createLoader(
+      async () => response([history]),
+      async () => {
+        if (failInbox) throw new Error("inbox offline")
+        return inbox
+      },
+    )
+    const target = { directory: "/cancel-reconnect", sessionID: "session-cancel-reconnect" }
+
+    await loader.ensure(target, { reason: "navigation" })
+    const store = childStores.getChild(target.directory)!
+    store.setState({
+      message: {
+        ...store.getState().message,
+        [target.sessionID]: [history.info, cancelledPending],
+      },
+      part: {
+        ...store.getState().part,
+        [cancelledPending.id]: [{ id: "prt_cancelled", sessionID: target.sessionID, messageID: cancelledPending.id, type: "text", text: "cancelled" }],
+      },
+    })
+    loader.optimisticAdd({
+      ...target,
+      message: inflightSteer,
+      parts: [{ id: "prt_inflight", sessionID: target.sessionID, messageID: inflightSteer.id, type: "text", text: "still sending" }],
+    })
+
+    // A failed inbox read proves nothing and keeps both pending prompts.
+    failInbox = true
+    loader.markHistoryStale()
+    await loader.refreshTail(target, 30)
+    expect(messageIDs(childStores, target)).toEqual(["msg_history", "msg_cancelled", "msg_inflight"])
+
+    // An authoritative empty inbox read drops the cancelled pending message and its parts, while keeping the un-admitted optimistic steer.
+    failInbox = false
+    inbox = []
+    loader.markHistoryStale()
+    await loader.refreshTail(target, 30)
+    expect(messageIDs(childStores, target)).toEqual(["msg_history", "msg_inflight"])
+    expect(store.getState().part[cancelledPending.id]).toBeUndefined()
+    expect(store.getState().message[target.sessionID]?.find((m) => m.id === inflightSteer.id)).toMatchObject({ pending: true })
+
+    // Initial/forced load also reconciles a missed cancel for a pre-existing live pending message.
+    store.setState({
+      message: {
+        ...store.getState().message,
+        [target.sessionID]: [history.info, cancelledPending, inflightSteer],
+      },
+    })
+    await loader.ensure(target, { force: true, reason: "navigation" })
+    expect(messageIDs(childStores, target)).toEqual(["msg_history", "msg_inflight"])
+
+    loader.dispose()
+    childStores.disposeAll()
+  })
 })

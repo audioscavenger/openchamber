@@ -1966,6 +1966,7 @@ describe("optimisticSend target directory", () => {
     expect(inFlightDuringSend).toBe(true)
     expect(hasPromptInFlight("session-cold")).toBe(false)
 
+    targetStore.setState({ session_status: { "session-cold": { type: "idle" } } })
     await expect(optimisticSend({
       sessionId: "session-cold",
       directory: "/target/project",
@@ -2510,6 +2511,74 @@ describe("optimisticSend target directory", () => {
     expect(optimisticConfirm).toBe(null)
     expect(replyCalls.filter((call) => call.method === "session.messages").every((call) => call.params.limit === 30)).toBe(true)
     expect(targetStore.getState().session_status["session-missing"]?.type).toBe("idle")
+  })
+
+  test("marks steered optimistic sends pending and preserves active session status on rollback", async () => {
+    const targetStore = createStore({}, {
+      session_status: {
+        "session-busy": { type: "busy" },
+        "session-retry": { type: "retry", attempt: 2, message: "rate limited", next: 5000 },
+      },
+    })
+    const childStores = createChildStores([["/target/project", targetStore]])
+    const added: OptimisticAddCall[] = []
+    const removed: OptimisticRemoveCall[] = []
+
+    const { optimisticSend, setActionRefs, setOptimisticRefs } = await import("./session-actions")
+    setActionRefs(childStores, () => "/target/project")
+    setOptimisticRefs(
+      (input) => {
+        added.push(input)
+      },
+      (input) => {
+        removed.push(input)
+      },
+    )
+
+    // Steered send marks optimistic user message as pending and keeps busy status when rejected.
+    await expect(optimisticSend({
+      sessionId: "session-busy",
+      directory: "/target/project",
+      content: "steer while busy",
+      pending: true,
+      send: async () => {
+        throw new Error("rejected")
+      },
+    })).rejects.toThrow("rejected")
+
+    expect(added[0]?.message).toMatchObject({ role: "user", pending: true })
+    expect(removed[0]?.sessionID).toBe("session-busy")
+    expect(targetStore.getState().session_status["session-busy"]).toEqual({ type: "busy" })
+
+    // Retry session status is also preserved on rollback.
+    await expect(optimisticSend({
+      sessionId: "session-retry",
+      directory: "/target/project",
+      content: "steer while retrying",
+      pending: true,
+      send: async () => {
+        throw new Error("rejected")
+      },
+    })).rejects.toThrow("rejected")
+
+    expect(targetStore.getState().session_status["session-retry"]).toEqual({
+      type: "retry",
+      attempt: 2,
+      message: "rate limited",
+      next: 5000,
+    })
+
+    // Ordinary (non-steered) send does not set pending on the optimistic user message.
+    await optimisticSend({
+      sessionId: "session-idle",
+      directory: "/target/project",
+      content: "normal prompt",
+      send: async () => {},
+    })
+
+    const idleMessage = added[2]?.message
+    expect(idleMessage?.role).toBe("user")
+    expect(idleMessage && "pending" in idleMessage).toBe(false)
   })
 })
 

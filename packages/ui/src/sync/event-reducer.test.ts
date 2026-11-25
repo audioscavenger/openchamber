@@ -309,6 +309,18 @@ describe("message events", () => {
     expect(draft.message.ses_1[1]).toEqual({ id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 30 } })
   })
 
+  test("inbox delivery clears the pending mark of a user message even when created time matches", () => {
+    const user: Message = { id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 5 }, pending: true }
+    const draft = state({ message: { ses_1: [user] } })
+    const changed = apply(draft, {
+      type: "message.patched",
+      properties: { sessionID: "ses_1", messageID: "msg_u", patch: { time: { created: 5 } } },
+    })
+    expect(changed).toBe(true)
+    expect(draft.message.ses_1[0]).toEqual({ id: "msg_u", sessionID: "ses_1", role: "user", time: { created: 5 } })
+    expect("pending" in draft.message.ses_1[0]).toBe(false)
+  })
+
   test("inbox delivery clears the pending mark of a synthetic message", () => {
     const report: Message = { id: "msg_s", sessionID: "ses_1", role: "synthetic", time: { created: 5 }, text: "result", pending: true }
     const draft = state({ message: { ses_1: [report] } })

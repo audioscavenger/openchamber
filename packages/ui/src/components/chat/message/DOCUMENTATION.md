@@ -55,8 +55,16 @@ turn projection and scroll-follow policy.
   their context identity and stay client-only; their backing data stays outside
   the ordinary file shape. Provider descriptor changes refresh chip labels.
 - Message comparison includes assistant error identity, tool output, synthetic
-  shell-action state and compaction summaries, so error-only and streamed changes
-  reach memoized rows.
+  shell-action state, pending inbox state and compaction summaries, so
+  error-only, delivery-only and streamed changes reach memoized rows.
+- Pending user prompts show a waiting indicator at rest inside the reserved
+  user actions row (and beneath the bubble on `peek` surfaces) until OpenCode
+  delivers them, while hiding history-only actions (revert, fork, context pin)
+  and keeping local actions (copy, save as snippet, selection) available.
+  Prompts mounted already pending (steered sends, reloads, reconnects) show the
+  indicator at once; prompts that transition to pending after mount wait a
+  short grace period so normal idle `enqueued` -> `delivered` echoes do not
+  flash.
 - Image preview measurements belong to their URL. An effect-based reset can
   race the load event of a cached image and leave the viewer incorrectly sized.
 - A quote popover's shadow belongs to the outer box that hugs its card. Keeping
