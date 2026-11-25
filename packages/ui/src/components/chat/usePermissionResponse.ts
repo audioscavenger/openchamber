@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PermissionReply, PermissionRequest } from '@/types/permission';
+import type { Session } from '@/lib/opencode/model';
 import { useChatColumnActions, useChatSessionSelection } from './chatColumnSession';
 import { useSessions } from '@/sync/sync-context';
 import * as sessionActions from '@/sync/session-actions';
@@ -28,14 +29,22 @@ export const permissionShortcutReply = (
   return canSave && pressed('permission_allow_always') ? 'always' : null;
 };
 
+export const isPermissionFromSubagent = (
+  sessions: readonly Pick<Session, 'id' | 'parentID'>[],
+  sourceSessionId: string,
+  currentSessionId: string | null,
+): boolean => {
+  if (!currentSessionId || sourceSessionId === currentSessionId) return false;
+  return Boolean(sessions.find((session) => session.id === sourceSessionId)?.parentID);
+};
+
 export const usePermissionFromSubagent = (permission: PermissionRequest): boolean => {
   const { sessionId: currentSessionId, directory: currentSessionDirectory } = useChatSessionSelection();
   const sessions = useSessions(currentSessionDirectory ?? undefined);
-  return React.useMemo(() => {
-    if (!currentSessionId || permission.sessionID === currentSessionId) return false;
-    const sourceSession = sessions.find((session) => session.id === permission.sessionID);
-    return Boolean(sourceSession?.parentID && sourceSession.parentID === currentSessionId);
-  }, [permission.sessionID, currentSessionId, sessions]);
+  return React.useMemo(
+    () => isPermissionFromSubagent(sessions, permission.sessionID, currentSessionId),
+    [permission.sessionID, currentSessionId, sessions],
+  );
 };
 
 export const usePermissionResponse = (

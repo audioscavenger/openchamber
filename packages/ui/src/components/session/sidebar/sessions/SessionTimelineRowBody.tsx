@@ -38,6 +38,7 @@ type Props = {
   goal?: React.ReactNode;
   marks?: React.ReactNode;
   badges: React.ReactNode;
+  endBadges?: React.ReactNode;
   doneHint?: React.ReactNode;
   metaPaddingClass?: string;
   hideMetaOnHoverClass: string;
@@ -112,13 +113,14 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   goal = null,
   marks = null,
   badges,
+  endBadges = null,
   doneHint = null,
   metaPaddingClass,
   hideMetaOnHoverClass,
   actionsReserveClass,
   actionsMaskClass,
 }) => {
-  const meta = (withMarks: boolean) => <span className={cn('ms-auto flex flex-shrink-0 items-center gap-1', metaPaddingClass, hideMetaOnHoverClass)}>
+  const meta = (withMarks: boolean, padded: boolean) => <span className={cn('ms-auto flex flex-shrink-0 items-center gap-1', padded && metaPaddingClass, hideMetaOnHoverClass)}>
     {doneHint}
     {compact ? goal : null}
     {compact ? zombieIndicator ?? prBadge : null}
@@ -155,14 +157,15 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   if (compact) {
     return <div className={cn('@container relative flex w-full min-w-0 items-center gap-1', actionsReserveClass)}>
       {titleLine}
-      {meta(true)}
+      {meta(true, !endBadges)}
+      {endBadges ? <span className={cn('flex flex-shrink-0 items-center gap-1', metaPaddingClass)}>{endBadges}</span> : null}
     </div>;
   }
   const secondLine = Boolean(leadToggle || leadIcon || branchLine || goal || zombieIndicator || prBadge || badges);
   return <div className="flex w-full min-w-0 flex-col gap-px">
     <div className={cn('@container relative flex h-5 w-full min-w-0 items-center gap-1', actionsReserveClass)}>
       {titleLine}
-      {meta(!secondLine)}
+      {meta(!secondLine, true)}
     </div>
     {secondLine ? <div className="relative flex h-4 w-full min-w-0 items-center gap-1">
       {leadSlot}
