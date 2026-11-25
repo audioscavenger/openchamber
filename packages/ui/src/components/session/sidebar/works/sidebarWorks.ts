@@ -3,6 +3,7 @@ import { normalizePath } from '@/lib/pathNormalization';
 import { isSessionInWork } from '@/lib/sessionWorkMetadata';
 import type { SessionGroup, SessionNode } from '../types';
 import type { ProjectSection } from '../projects/sessionProjectRender';
+import type { TimelineActivity } from '../timelineDates';
 
 export type SidebarWorkRef =
   | { kind: 'group'; key: string; projectId: string; group: SessionGroup }
@@ -10,7 +11,7 @@ export type SidebarWorkRef =
 
 type SidebarGroupWorkRef = Extract<SidebarWorkRef, { kind: 'group' }>;
 
-type SidebarWorkIndex = {
+export type SidebarWorkIndex = {
   bySessionId: ReadonlyMap<string, SidebarWorkRef>;
   groupWorks: readonly SidebarGroupWorkRef[];
 };
@@ -50,7 +51,7 @@ export const worktreeFolderMemberId = (directory: string | null): string | null 
   return normalized ? `worktree:${normalized}` : null;
 };
 
-const sessionWorkKey = (rootSessionId: string): string => `session:${rootSessionId}`;
+export const sessionWorkKey = (rootSessionId: string): string => `session:${rootSessionId}`;
 
 export const buildSidebarWorkIndex = (sections: readonly ProjectSection[]): SidebarWorkIndex => {
   const bySessionId = new Map<string, SidebarWorkRef>();
@@ -144,8 +145,8 @@ export const buildWorktreeArchiveAnchors = ({
   orderedSessions: readonly Session[];
   orderValueOf: (session: Session) => number;
   isPinned: (session: Session) => boolean;
-}): ReadonlyMap<string, number> => {
-  if (groupWorks.length === 0 || archivedSessions.length === 0) return EMPTY_ANCHORS;
+}): WorktreeArchiveAnchors => {
+  if (groupWorks.length === 0 || archivedSessions.length === 0) return EMPTY_ARCHIVE;
   const keyByDirectory = new Map(groupWorks.flatMap((ref) => {
     const directory = normalizePath(ref.group.directory ?? null);
     return directory ? [[directory, ref.key] as const] : [];
@@ -157,7 +158,7 @@ export const buildWorktreeArchiveAnchors = ({
     if (!key) continue;
     newestByKey.set(key, Math.max(newestByKey.get(key) ?? Number.NEGATIVE_INFINITY, orderValueOf(session)));
   }
-  if (newestByKey.size === 0) return EMPTY_ANCHORS;
+  if (newestByKey.size === 0) return EMPTY_ARCHIVE;
   const tops = orderedSessions.flatMap((session, index) => (
     session.parentID || isPinned(session) ? [] : [{ index, value: orderValueOf(session) }]
   ));
@@ -166,7 +167,42 @@ export const buildWorktreeArchiveAnchors = ({
     const next = tops.find((entry) => entry.value < newest);
     anchors.set(key, (next?.index ?? orderedSessions.length) - 0.5);
   }
-  return anchors;
+  return { anchors, archivedAt: newestByKey };
+};
+
+export const resolveWorkActivity = ({
+  orderedSessions,
+  index,
+  include,
+  orderValueOf,
+  isPinned,
+  archivedAt,
+}: {
+  orderedSessions: readonly Session[];
+  index: SidebarWorkIndex;
+  include: (session: Session) => boolean;
+  orderValueOf: (session: Session) => number;
+  isPinned: (session: Session) => boolean;
+  archivedAt: ReadonlyMap<string, number>;
+}): ReadonlyMap<string, TimelineActivity> => {
+  const activity = new Map<string, TimelineActivity>();
+  for (const session of orderedSessions) {
+    if (!include(session)) continue;
+    const ref = index.bySessionId.get(session.id);
+    if (!ref || activity.has(ref.key)) continue;
+    activity.set(ref.key, isPinned(session) ? { kind: 'lead' } : { kind: 'active', at: orderValueOf(session) });
+  }
+  for (const [key, at] of archivedAt) {
+    const listed = activity.get(key);
+    if (listed?.kind !== 'lead') activity.set(key, { kind: 'active', at: Math.max(listed?.kind === 'active' ? listed.at : at, at) });
+  }
+  return activity;
+};
+
+export type WorktreeArchiveAnchors = {
+  anchors: ReadonlyMap<string, number>;
+  archivedAt: ReadonlyMap<string, number>;
 };
 
 const EMPTY_ANCHORS: ReadonlyMap<string, number> = new Map();
+const EMPTY_ARCHIVE: WorktreeArchiveAnchors = { anchors: EMPTY_ANCHORS, archivedAt: EMPTY_ANCHORS };

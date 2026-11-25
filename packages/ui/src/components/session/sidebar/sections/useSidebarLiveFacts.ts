@@ -13,6 +13,7 @@ import { runBackgroundNetworkTask } from '@/lib/background-network';
 import { subscribeOpenchamberEvents } from '@/lib/openchamberEvents';
 import { resolveProjectContextId, type ProjectRef } from '@/lib/projectContextApi';
 import { EMPTY_SIDEBAR_LIVE_FACTS, type SidebarLiveFacts } from './workFacts';
+import { localDayStart } from '../timelineDates';
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 type BlockingMap = ReturnType<typeof useGlobalBlockingRequestsStore.getState>['bySession'];
@@ -63,7 +64,7 @@ const localHourStart = (): number => {
   return date.getTime();
 };
 
-export const useSidebarSectionsNow = (active: boolean): number => {
+const useSidebarSectionsNow = (active: boolean): number => {
   const [hourStart, setHourStart] = React.useState(localHourStart);
   React.useEffect(() => {
     if (!active) return;
@@ -76,6 +77,14 @@ export const useSidebarSectionsNow = (active: boolean): number => {
     return () => window.clearInterval(timer);
   }, [active]);
   return hourStart;
+};
+
+export const useSidebarClocks = (visible: boolean, timeGrouping: boolean, activityFilters: boolean) => {
+  const hourStart = useSidebarSectionsNow(visible && (timeGrouping || activityFilters));
+  return {
+    activityFilterNow: activityFilters ? hourStart : 0,
+    timelineTodayStart: timeGrouping ? localDayStart(Math.max(hourStart, Date.now())) : 0,
+  };
 };
 
 const EMPTY_PLAN_SESSIONS: ReadonlySet<string> = new Set();

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Session } from '@/lib/opencode/model';
 import type { SessionGroup, SessionNode } from '../types';
 import type { ProjectSection } from '../projects/sessionProjectRender';
-import { buildSessionRootIndex, buildSidebarWorkIndex, buildWorktreeArchiveAnchors, isGroupWork, orderInWorkWorks, orderSidebarWorks } from './sidebarWorks';
+import { buildSessionRootIndex, buildSidebarWorkIndex, buildWorktreeArchiveAnchors, isGroupWork, orderInWorkWorks, orderSidebarWorks, resolveWorkActivity } from './sidebarWorks';
 import { pickWorkSessionToOpen } from './workActions';
 
 // SAFETY: works read only ids, forks and metadata.
@@ -94,7 +94,7 @@ describe('sidebar works', () => {
     // newest session (25, archived) sat between lonely and w1.
     const values = new Map([['lonely', 30], ['archived', 25], ['w1', 20], ['root', 10], ['old', 5]]);
     const order = ['lonely', 'w1', 'root'].map((id) => session(id));
-    const anchors = buildWorktreeArchiveAnchors({
+    const { anchors, archivedAt } = buildWorktreeArchiveAnchors({
       groupWorks: index.groupWorks,
       archivedSessions: [
         session('archived', { directory: '/wt' }),
@@ -108,6 +108,16 @@ describe('sidebar works', () => {
     expect([...anchors]).toEqual([['p:wt', 0.5], ['p:empty-wt', 2.5]]);
     expect(orderSidebarWorks(order, index, () => true, anchors).map((ref) => ref.key))
       .toEqual(['session:lonely', 'p:wt', 'session:root', 'p:empty-wt']);
+    // The archived-only worktree keeps the time of the session that placed it, so the list by
+    // time files it under that day; a listed worktree takes the newer of its two times.
+    expect([...archivedAt]).toEqual([['p:wt', 25], ['p:empty-wt', 5]]);
+    expect([...resolveWorkActivity({
+      orderedSessions: order, index, include: () => true, orderValueOf: (entry) => values.get(entry.id) ?? 0,
+      isPinned: (entry) => entry.id === 'lonely', archivedAt,
+    })]).toEqual([
+      ['session:lonely', { kind: 'lead' }], ['p:wt', { kind: 'active', at: 25 }],
+      ['session:root', { kind: 'active', at: 10 }], ['p:empty-wt', { kind: 'active', at: 5 }],
+    ]);
   });
 
   test('a click opens the latest session that is not a review or fork, else the latest, else nothing', () => {
