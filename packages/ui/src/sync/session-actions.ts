@@ -1917,7 +1917,7 @@ export async function optimisticSend(input: {
       }
     : undefined
 
-  const releasePrompt = trackPromptInFlight(input.sessionId)
+  const releasePrompt = trackPromptInFlight(input.sessionId, markedBusyFromIdle)
   let requestSent = false
   try {
     await input.ready
@@ -1925,6 +1925,7 @@ export async function optimisticSend(input: {
     requestSent = true
     await input.send(messageID, context, commitRevert)
     for (const id of optimisticIDs) _optimisticAdmit?.({ sessionID: input.sessionId, directory: targetDirectory, messageID: id })
+    releasePrompt(true)
   } catch (error) {
     const status = getErrorStatus(error)
     const ambiguousFailure = requestSent && isAmbiguousSendFailure(error)
@@ -1935,6 +1936,7 @@ export async function optimisticSend(input: {
     if (acceptedRecords) {
       materializeConfirmedSendRecords(store, input.sessionId, optimisticIDs, acceptedRecords)
       for (const id of optimisticIDs) optimisticConfirm?.({ sessionID: input.sessionId, directory: targetDirectory, messageID: id })
+      releasePrompt(true)
       return
     }
 
@@ -1983,8 +1985,9 @@ export async function optimisticSend(input: {
       }
     }
 
+    const restoreIdle = releasePrompt(false)
     rollbackStore.setState(createOptimisticRollbackPatch(
-      rollbackState.session_status, input.sessionId, session, message, part, markedBusyFromIdle,
+      rollbackState.session_status, input.sessionId, session, message, part, restoreIdle,
     ))
     throw error
   } finally {

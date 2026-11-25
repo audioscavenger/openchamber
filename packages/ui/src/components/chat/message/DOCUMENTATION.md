@@ -57,11 +57,15 @@ turn projection and scroll-follow policy.
 - Message comparison includes assistant error identity, tool output, synthetic
   shell-action state, pending inbox state and compaction summaries, so
   error-only, delivery-only and streamed changes reach memoized rows.
-- Pending user prompts show a waiting indicator at rest inside the reserved
-  user actions row (and beneath the bubble on `peek` surfaces) until OpenCode
-  delivers them, while hiding history-only actions (revert, fork, context pin)
-  and keeping local actions (copy, save as snippet, selection) available.
-  Prompts mounted already pending (steered sends, reloads, reconnects) show the
+- Pending user prompts show a single-line truncating waiting indicator at rest
+  inside the reserved user actions row until OpenCode delivers them, while
+  hiding history-only actions (revert, fork, context pin) and keeping local
+  actions (copy, save as snippet, selection) available. Outside `peek`, the
+  reserved actions row stays mounted throughout pending transitions (including
+  attachment-only prompts during the reveal grace) so height never bounces.
+  `peek` surfaces (`/btw`) keep their compact `pb-3` spacing at rest and mount
+  the status beneath the bubble only while the indicator is visible. Prompts
+  mounted already pending (steered sends, reloads, reconnects) show the
   indicator at once; prompts that transition to pending after mount wait a
   short grace period so normal idle `enqueued` -> `delivered` echoes do not
   flash.

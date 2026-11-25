@@ -174,6 +174,14 @@ describe('pending steered user message indicator', () => {
     expect(hoverWrapper).not.toBeNull();
     expect(hoverWrapper?.contains(pending)).toBe(false);
     expect(actionsRow?.lastElementChild).toBe(pending);
+    // Single-line truncation constraints keep the waiting label inside the fixed 26px/32px row on narrow panes.
+    expect(actionsRow?.className).toContain('max-w-full');
+    expect(actionsRow?.className).toContain('min-w-0');
+    expect(hoverWrapper?.className).toContain('shrink-0');
+    expect(pending?.className).toContain('min-w-0');
+    expect(pending?.className).toContain('whitespace-nowrap');
+    expect(pending?.querySelector('.truncate')?.textContent).toBe('Waiting for the agent');
+    expect(pending?.querySelector('[data-busy-dots]')?.className).toContain('shrink-0');
     // Premature enqueue timestamp is hidden until delivery.
     expect(hoverWrapper?.querySelector('[aria-label^="Sent at"], [aria-label*="time"]')).toBeNull();
 
@@ -253,6 +261,44 @@ describe('pending steered user message indicator', () => {
     // Attachment-only steered prompt with no copyable text and no actions still renders waiting indicator.
     await renderActionsRow({ isPending: true, parts: [userFile], hasTextContent: false });
     expect(container.querySelector('[data-user-message-pending]')?.textContent).toContain('Waiting for the agent');
+  });
+
+  test('keeps the reserved actions row mounted on an attachment-only idle prompt during the 250 ms reveal grace', async () => {
+    await renderActionsRow({
+      isPending: false,
+      parts: [userFile],
+      hasTextContent: false,
+      onRevert: () => {},
+      onFork: () => {},
+    });
+    const before = container.querySelector('[data-user-message-actions]');
+    expect(before).not.toBeNull();
+    expect(before?.className).toContain('h-8');
+
+    // Enqueued echo marks pending while ChatMessage drops revert/fork; grace holds pendingStatus null,
+    // yet the reserved row stays mounted so the message does not bounce vertically.
+    await renderActionsRow({
+      isPending: true,
+      parts: [userFile],
+      hasTextContent: false,
+      onRevert: undefined,
+      onFork: undefined,
+    });
+    const duringGrace = container.querySelector('[data-user-message-actions]');
+    expect(duringGrace).toBe(before);
+    expect(duringGrace?.className).toContain('h-8');
+    expect(container.querySelector('[data-user-message-pending]')).toBeNull();
+
+    // Delivery restores revert/fork without unmounting the reserved row.
+    await renderActionsRow({
+      isPending: false,
+      parts: [userFile],
+      hasTextContent: false,
+      onRevert: () => {},
+      onFork: () => {},
+    });
+    expect(container.querySelector('[data-user-message-actions]')).toBe(before);
+    expect(container.querySelector('[data-user-message-pending]')).toBeNull();
   });
 
   test('ChatMessage hides history-only actions while pending and restores them on delivery while keeping copy available', async () => {

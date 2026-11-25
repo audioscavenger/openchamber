@@ -2580,6 +2580,111 @@ describe("optimisticSend target directory", () => {
     expect(idleMessage?.role).toBe("user")
     expect(idleMessage && "pending" in idleMessage).toBe(false)
   })
+
+  test("preserves busy while a concurrent send is in flight and preserves retry on rollback", async () => {
+    const targetStore = createStore({})
+    const childStores = createChildStores([["/target/project", targetStore]])
+
+    const { optimisticSend, setActionRefs, setOptimisticRefs } = await import("./session-actions")
+    setActionRefs(childStores, () => "/target/project")
+    setOptimisticRefs(() => {}, () => {})
+
+    // 1. Send A starts from idle, Send B steers while A is in flight.
+    // When A rejects first, B is still in flight so status stays busy; when B also rejects, idle restores.
+    let rejectA!: (error: Error) => void
+    let rejectB!: (error: Error) => void
+    let markAStarted!: () => void
+    let markBStarted!: () => void
+    const aStarted = new Promise<void>((resolve) => { markAStarted = resolve })
+    const bStarted = new Promise<void>((resolve) => { markBStarted = resolve })
+    const sendA = optimisticSend({
+      sessionId: "session-both-fail",
+      directory: "/target/project",
+      content: "first",
+      send: () => {
+        markAStarted()
+        return new Promise<void>((_, reject) => { rejectA = reject })
+      },
+    })
+    await aStarted
+    const sendB = optimisticSend({
+      sessionId: "session-both-fail",
+      directory: "/target/project",
+      content: "steered",
+      pending: true,
+      send: () => {
+        markBStarted()
+        return new Promise<void>((_, reject) => { rejectB = reject })
+      },
+    })
+    await bStarted
+
+    rejectA(new Error("first failed"))
+    await expect(sendA).rejects.toThrow("first failed")
+    expect(targetStore.getState().session_status["session-both-fail"]).toEqual({ type: "busy" })
+
+    rejectB(new Error("second failed"))
+    await expect(sendB).rejects.toThrow("second failed")
+    expect(targetStore.getState().session_status["session-both-fail"]).toEqual({ type: "idle" })
+
+    // 2. Send A starts from idle and succeeds while Send B is in flight; when B rejects, status stays busy.
+    let resolveA!: () => void
+    let rejectB2!: (error: Error) => void
+    let markA2Started!: () => void
+    let markB2Started!: () => void
+    const a2Started = new Promise<void>((resolve) => { markA2Started = resolve })
+    const b2Started = new Promise<void>((resolve) => { markB2Started = resolve })
+    const acceptedA = optimisticSend({
+      sessionId: "session-one-succeeds",
+      directory: "/target/project",
+      content: "first",
+      send: () => {
+        markA2Started()
+        return new Promise<void>((resolve) => { resolveA = resolve })
+      },
+    })
+    await a2Started
+    const rejectedB = optimisticSend({
+      sessionId: "session-one-succeeds",
+      directory: "/target/project",
+      content: "steered",
+      pending: true,
+      send: () => {
+        markB2Started()
+        return new Promise<void>((_, reject) => { rejectB2 = reject })
+      },
+    })
+    await b2Started
+
+    resolveA()
+    await acceptedA
+    rejectB2(new Error("steer rejected"))
+    await expect(rejectedB).rejects.toThrow("steer rejected")
+    expect(targetStore.getState().session_status["session-one-succeeds"]).toEqual({ type: "busy" })
+
+    // 3. Send starts from idle, live status moves to retry before rejection -> rollback preserves retry.
+    await expect(optimisticSend({
+      sessionId: "session-moved-retry",
+      directory: "/target/project",
+      content: "first",
+      send: async () => {
+        targetStore.setState({
+          session_status: {
+            ...targetStore.getState().session_status,
+            "session-moved-retry": { type: "retry", attempt: 1, message: "throttled", next: 3000 },
+          },
+        })
+        throw new Error("rejected after retry")
+      },
+    })).rejects.toThrow("rejected after retry")
+
+    expect(targetStore.getState().session_status["session-moved-retry"]).toEqual({
+      type: "retry",
+      attempt: 1,
+      message: "throttled",
+      next: 3000,
+    })
+  })
 })
 
 describe("respondToPermission passes directory", () => {

@@ -36,7 +36,7 @@ export const createOptimisticRollbackPatch = (
   part: Record<string, Part[]>,
   restoreIdle: boolean,
 ): OptimisticRollbackPatch => {
-  if (!restoreIdle) return { session, message, part }
+  if (!restoreIdle || rollbackStatus[sessionId]?.type !== "busy") return { session, message, part }
   return {
     session,
     message,
