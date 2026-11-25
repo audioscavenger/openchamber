@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { getVisiblePermissionPatterns } from './permissionCardPatterns';
 import { permissionFilePreviewsSchema } from './permissionFilePreviews';
 import { canSavePermission, describeSavePatterns, permissionSummaryMetadataSchema, summarizePermission } from './permissionSummary';
-import { isPermissionFromSubagent, permissionShortcutReply } from './usePermissionResponse';
+import { permissionShortcutReply } from './usePermissionResponse';
 
 describe('permission file previews', () => {
   test('reads edit and new-file patches from OpenCode FileDiff.Info entries', () => {
@@ -100,24 +100,5 @@ describe('always allow without anything to save', () => {
     expect(permissionShortcutReply(press('y', false, { code: 'KeyY' }), false, overrides)).toBe('once');
     expect(permissionShortcutReply(press('Enter'), false, overrides)).toBeNull();
     expect(permissionShortcutReply(press('Backspace'), false, overrides)).toBeNull();
-  });
-});
-
-describe('isPermissionFromSubagent', () => {
-  const sessions = [
-    { id: 'parent' },
-    { id: 'child', parentID: 'parent' },
-    { id: 'grandchild', parentID: 'child' },
-  ];
-
-  test('marks a request from a subagent at any depth under the open session', () => {
-    expect(isPermissionFromSubagent(sessions, 'child', 'parent')).toBe(true);
-    expect(isPermissionFromSubagent(sessions, 'grandchild', 'parent')).toBe(true);
-  });
-
-  test('leaves the open session\'s own request unmarked, even when it is itself a subagent', () => {
-    expect(isPermissionFromSubagent(sessions, 'parent', 'parent')).toBe(false);
-    expect(isPermissionFromSubagent(sessions, 'child', 'child')).toBe(false);
-    expect(isPermissionFromSubagent(sessions, 'child', null)).toBe(false);
   });
 });

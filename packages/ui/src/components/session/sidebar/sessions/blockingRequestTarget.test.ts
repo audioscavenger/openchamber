@@ -124,3 +124,17 @@ describe('opening the target', () => {
     expect(pendingWhenOpened).toBe(true);
   });
 });
+
+test('a directory given with a trailing slash reads the same store the badge reads', () => {
+  const childStores = new ChildStoreManager();
+  // SAFETY: as above, only directory stores are read.
+  setSyncRefs({} as never, childStores, '');
+  childStores.ensureChild('/repo', { bootstrap: false }).setState({
+    permission: { parent: [{ id: 'perm-store', sessionID: 'parent', action: 'bash', resources: [] }] },
+  });
+  expect(findBlockingRequestTarget([{ sessionID: 'parent', directory: '/repo/' }], 'permission')).toEqual({
+    sessionID: 'parent',
+    directory: '/repo',
+    reveal: { kind: 'request', requestID: 'perm-store' },
+  });
+});

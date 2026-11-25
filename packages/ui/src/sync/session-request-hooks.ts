@@ -6,6 +6,7 @@ import { deriveRecoveredQuestions, useRecoverableQuestionsStore, type RecoveredQ
 import { LOCATION_SCOPED_FORM_SESSION_ID } from "./location-scoped-forms"
 import { useGlobalBlockingRequestsStore, type PendingBlockingRequests } from "./global-blocking-requests"
 import { getDirectoryState } from "./sync-refs"
+import { normalizePath } from "@/lib/pathNormalization"
 import { revealRequest, revealWaitingPage } from "./request-reveal"
 import type { State } from "./types"
 import { areRequestArraysReferentiallyEqual, collectScopedBlockingRequests, computeSubtreeIds } from "./scoped-blocking-requests"
@@ -91,7 +92,8 @@ export const findBlockingRequestTarget = (
   kind: BlockingRequestKind,
 ): BlockingRequestTarget | null => {
   const indexedBySession = useGlobalBlockingRequestsStore.getState().bySession
-  for (const { sessionID, directory } of sessions) {
+  for (const { sessionID, directory: rawDirectory } of sessions) {
+    const directory = normalizePath(rawDirectory) ?? rawDirectory
     const state = getDirectoryState(directory)
     const indexed = indexedBySession.get(sessionID)
     if (kind === "permission") {

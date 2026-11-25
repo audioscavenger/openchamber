@@ -214,6 +214,8 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   const pendingBadgeCount = (hasPendingPermission ? 1 : 0) + (hasPendingForm ? 1 : 0);
   const badgesOpenRequests = !selectionModeEnabled;
   const badgesAtRowEnd = badgesOpenRequests && !isTwoLineRow && pendingBadgeCount > 0;
+  const hoverRevealsActions = !alwaysShowActions || isVSCode;
+  const vscodeRoomBesideBadges = isVSCode && alwaysShowActions && badgesAtRowEnd;
   const actionLayout = resolveSessionRowActionLayout({
     isVSCode,
     alwaysShowActions,
@@ -223,7 +225,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
     isTimelineRow,
     isOneLineTimelineRow,
     isSessionMenuOpen,
-    endBadgeCount: badgesAtRowEnd && !alwaysShowActions ? (pendingBadgeCount === 2 ? 2 : 1) : 0,
+    endBadgeCount: badgesAtRowEnd && hoverRevealsActions ? (pendingBadgeCount === 2 ? 2 : 1) : 0,
   });
   const openPendingRequest = (kind: BlockingRequestKind, badge: HTMLElement) => {
     const badgeSessions = timelineBadgeSessionScopes
@@ -350,7 +352,8 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
       badges={badgesAtRowEnd ? null : rowBadges}
       endBadges={badgesAtRowEnd ? rowBadges : null}
       doneHint={showDoneHint ? <DoneHintMark /> : null}
-      metaPaddingClass={isTimelineRow && alwaysShowActions
+      metaActionsRoomClass={actionLayout.endBadgeActionsRoomClass}
+      metaPaddingClass={isTimelineRow && alwaysShowActions && !vscodeRoomBesideBadges
         ? (showQuickArchiveAction ? 'pe-13' : 'pe-7')
         : undefined}
       hideMetaOnHoverClass={alwaysShowActions && !isVSCode ? '' : actionLayout.coveredMetaFadeClass}
@@ -417,7 +420,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
                     interactions.isTouchPressed && 'bg-interactive-hover/70',
                     isTimelineRow || !alwaysShowActions
                       ? undefined
-                      : (isVSCode ? vscodeAlwaysActionPaddingClass : alwaysActionPaddingClass),
+                      : (isVSCode ? (vscodeRoomBesideBadges ? undefined : vscodeAlwaysActionPaddingClass) : alwaysActionPaddingClass),
                   )}
                 >
                   {rowBody}

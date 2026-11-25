@@ -239,8 +239,40 @@ test('the row stands in for an open session it hides, and only for that one', as
   await act(async () => useSessionUIStore.setState({ currentSessionId: 'ses_elsewhere' }));
   expect(row()?.getAttribute('aria-current')).toBeNull();
 
-  useSessionDisplayStore.setState({ showSubagentSessions: true });
+  await act(async () => useSessionDisplayStore.setState({ showSubagentSessions: true }));
   await render({ ...rowProps(), expandedParents: new Set([sessionExpansionKey('project', false, 'ses_parent')]) });
   await act(async () => useSessionUIStore.setState({ currentSessionId: 'ses_subagent' }));
   expect(row()?.getAttribute('aria-current')).toBeNull();
 });
+
+test('a double click on the badge opens the waiting session and leaves the row out of rename', async () => {
+  useSessionDisplayStore.setState({ showSubagentSessions: false });
+  await askPermissionOn('/project-a', 'ses_subagent');
+  const renamed: string[] = [];
+  await render({ ...rowProps(), handleSessionDoubleClick: (sessionId: string) => { renamed.push(sessionId); } });
+  const badge = host.querySelector<HTMLElement>(PERMISSION_BADGE);
+  await act(async () => badge?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })));
+  expect(badge).not.toBeNull();
+  expect(renamed).toEqual([]);
+});
+
+const VSCODE_ACTIONS_ROOM = 'group-hover:pe-[calc(3.375rem*var(--padding-scale,1))]';
+
+for (const renderContext of ['project', 'tree-chat'] as const) {
+  test(`in VS Code a ${renderContext} row keeps its badge in place and makes room for the hover actions beside it`, async () => {
+    Object.defineProperty(window, '__VSCODE_CONFIG__', { configurable: true, value: { workspaceFolder: '/project-a' } });
+    useSessionDisplayStore.setState({ showSubagentSessions: false });
+    await askPermissionOn('/project-a', 'ses_subagent');
+    await render({ ...rowProps(), renderContext, mobileVariant: true, alwaysShowActions: true });
+
+    const badge = host.querySelector<HTMLElement>(PERMISSION_BADGE);
+    const row = host.querySelector('[data-session-row]');
+    expect(badge).not.toBeNull();
+    for (let element = badge?.parentElement; element && element !== row; element = element.parentElement) {
+      expect(/(^|\s)(group-hover:)?pe-/.test(element.className)).toBe(false);
+      expect(element.className).not.toContain('group-hover:opacity-0');
+    }
+    expect(host.querySelector('[data-session-row] > .absolute.z-10')?.className).toContain('inset-e-[calc(1.625rem*var(--padding-scale,1))]');
+    expect(badge?.closest('[data-session-row-main]')?.parentElement?.querySelector(`[class*="${VSCODE_ACTIONS_ROOM}"]`)).not.toBeNull();
+  });
+}

@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { Icon } from '@/components/icon/Icon';
+import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n';
 import type { Session } from '@/lib/opencode/model';
 import { getSessionGoal } from '@/lib/sessionGoalMetadata';
@@ -58,7 +59,11 @@ export const MobileSessionPendingBadgeButtons: React.FC<PendingRequests & {
     <button
       type="button"
       data-pending-request-badge={kind}
-      className="relative inline-flex shrink-0 items-center rounded text-status-warning before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "relative inline-flex shrink-0 items-center rounded text-status-warning before:absolute before:-inset-y-3 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        kind === 'form' && hasPermission ? 'before:[inset-inline-start:-3px]' : 'before:[inset-inline-start:-0.5rem]',
+        kind === 'permission' && hasForm ? 'before:[inset-inline-end:-3px]' : 'before:[inset-inline-end:-0.5rem]',
+      )}
       style={BADGE_BUTTON_STYLE}
       aria-label={label}
       onClick={(event) => {
