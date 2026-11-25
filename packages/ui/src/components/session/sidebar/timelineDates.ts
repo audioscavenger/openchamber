@@ -66,9 +66,10 @@ export const formatTimelineDate = (day: TimelineDay, intlLocale: string): string
   let formatter = dateFormatters.get(cacheKey);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(intlLocale, day.sameYear
-      ? { month: 'short', day: 'numeric' }
-      : { month: 'short', day: 'numeric', year: 'numeric' });
+      ? { month: 'short', day: 'numeric', timeZone: 'UTC' }
+      : { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     dateFormatters.set(cacheKey, formatter);
   }
-  return formatter.format(day.dayStartMs);
+  const [year, month, date] = day.dayKey.split('-').map(Number);
+  return formatter.format(Date.UTC(year, month - 1, date));
 };

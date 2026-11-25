@@ -162,10 +162,17 @@ export const buildWorktreeArchiveAnchors = ({
   const tops = orderedSessions.flatMap((session, index) => (
     session.parentID || isPinned(session) ? [] : [{ index, value: orderValueOf(session) }]
   ));
+  const placed = [...newestByKey]
+    .sort(([, left], [, right]) => right - left)
+    .map(([key, newest]) => ({ key, before: tops.find((entry) => entry.value < newest)?.index ?? orderedSessions.length }));
+  const sharingGap = new Map<number, number>();
+  for (const { before } of placed) sharingGap.set(before, (sharingGap.get(before) ?? 0) + 1);
+  const placedInGap = new Map<number, number>();
   const anchors = new Map<string, number>();
-  for (const [key, newest] of newestByKey) {
-    const next = tops.find((entry) => entry.value < newest);
-    anchors.set(key, (next?.index ?? orderedSessions.length) - 0.5);
+  for (const { key, before } of placed) {
+    const position = (placedInGap.get(before) ?? 0) + 1;
+    placedInGap.set(before, position);
+    anchors.set(key, before - 1 + position / ((sharingGap.get(before) ?? 1) + 1));
   }
   return { anchors, archivedAt: newestByKey };
 };

@@ -11,6 +11,8 @@ view, In work, Drafts, Folders with worktrees) describes how they are laid out.
    registered project work, directly or through its top-level session),
   and where a worktree's archived sessions hold it in that order
   (`buildWorktreeArchiveAnchors`), so archiving does not move a worktree.
+  Worktrees whose archived sessions fall between the same two listed sessions
+  keep the order of those archived sessions, newest first.
   A work is a linked worktree's or an isolated space's group (`isGroupWork`:
   not the root, not an archive) with every session in it, or a root session of
   the project root with what nests under it. Work keys are

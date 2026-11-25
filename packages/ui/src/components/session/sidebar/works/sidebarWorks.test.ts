@@ -120,6 +120,23 @@ describe('sidebar works', () => {
     ]);
   });
 
+  test('worktrees whose archived sessions fall in one gap keep the order of those sessions', () => {
+    const index = buildSidebarWorkIndex([section]);
+    // Both worktrees' newest sessions are archived and newer than every listed one; the
+    // worktree listed first in the project holds the older archived session.
+    const values = new Map([['archived-old', 25], ['archived-new', 40], ['root', 10]]);
+    const order = [session('root')];
+    const { anchors } = buildWorktreeArchiveAnchors({
+      groupWorks: index.groupWorks,
+      archivedSessions: [session('archived-old', { directory: '/wt' }), session('archived-new', { directory: '/empty-wt' })],
+      orderedSessions: order,
+      orderValueOf: (entry) => values.get(entry.id) ?? 0,
+      isPinned: () => false,
+    });
+    expect(orderSidebarWorks(order, index, () => true, anchors).map((ref) => ref.key))
+      .toEqual(['p:empty-wt', 'p:wt', 'session:root']);
+  });
+
   test('a click opens the latest session that is not a review or fork, else the latest, else nothing', () => {
     const review = node('review', [], { metadata: { openchamber: { kind: 'review', originalSessionID: 'x' } } });
     // SAFETY: only the fork's source id is read.

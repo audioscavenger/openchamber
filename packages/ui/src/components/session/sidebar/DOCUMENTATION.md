@@ -894,7 +894,9 @@ Pinned, In work, custom sections, the projects and search get no headings.
 - **Text.** The row stores the local day (`timelineDates.ts`), and
   `SessionSidebarDateHeading` names it in render through `useI18n()`: Today and
   Yesterday from `common.date.*`, other days through `Intl.DateTimeFormat` for
-  the interface's locale. It lines up with the row titles in one-line and
+  the interface's locale. The date comes from the stored calendar day,
+  formatted in UTC, so a formatter cached before the device changed time zone
+  cannot shift it by a day. It lines up with the row titles in one-line and
   detailed rows, on the desktop and the phone.
 - **Midnight.** The collection runs the hourly sidebar clock while grouped by
   time and passes `localDayStart` of it (`timelineTodayStart`) to the row

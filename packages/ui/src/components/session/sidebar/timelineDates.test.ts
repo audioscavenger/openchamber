@@ -51,6 +51,17 @@ describe('timeline date labels', () => {
     expect(formatTimelineDate(lastYear, 'en-US')).toBe('Dec 31, 2025');
   });
 
+  test('a date keeps its calendar day after the device moves to another time zone', () => {
+    process.env.TZ = 'America/New_York';
+    const inNewYork = timelineDayBucket(at(2026, 3, 8), localDayStart(at(2026, 3, 9)));
+    if (!inNewYork) throw new Error('expected a day');
+    expect(formatTimelineDate(inNewYork, 'en-US')).toBe('Mar 8');
+    process.env.TZ = 'Asia/Tokyo';
+    const inTokyo = timelineDayBucket(at(2026, 3, 8), localDayStart(at(2026, 3, 9)));
+    if (!inTokyo) throw new Error('expected a day');
+    expect(formatTimelineDate(inTokyo, 'en-US')).toBe('Mar 8');
+  });
+
   test('each language writes the date its own way, right-to-left ones included', () => {
     if (!thisYear || !lastYear) throw new Error('expected days');
     for (const locale of ['de-DE', 'ar-u-nu-latn', 'he-IL', 'zh-CN', 'uk-UA']) {
